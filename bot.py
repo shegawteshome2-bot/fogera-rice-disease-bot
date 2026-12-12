@@ -112,8 +112,11 @@ def send_amharic_voice(chat_id, text, caption=None):
 def is_plant_leaf(img):
     img_np = np.array(img, dtype=np.float32)
     R, G, B = img_np[:, :, 0], img_np[:, :, 1], img_np[:, :, 2]
-    plant_pixels = (G > B * 1.1) & ((G > R * 0.85) | (R > B * 1.3))
-    return np.mean(plant_pixels) > 0.15
+    green_leaf = (G > R * 0.92) & (G > B * 1.18) & (G > 40) & (G < 235)
+    yellow_spot = (R > B * 1.35) & (G > B * 1.25) & (R > 60)
+    plant_pixels = green_leaf | yellow_spot
+    too_blue = np.mean(B > G * 1.05) > 0.25
+    return (np.mean(plant_pixels) > 0.30) and (not too_blue)
 
 
 def main_menu():
@@ -232,11 +235,14 @@ def handle_photo(message):
 
         img_array = np.expand_dims(np.array(img, dtype=np.float32) / 255.0, axis=0)
         predictions = model.predict(img_array, verbose=0)[0]
+        sorted_probs = np.sort(predictions)
+        top1 = float(sorted_probs[-1]) * 100
+        top2 = float(sorted_probs[-2]) * 100
         class_idx = int(np.argmax(predictions))
-        confidence = float(np.max(predictions)) * 100
+        confidence = top1
 
-        if confidence < 60.0:
-            unsure_voice = "የተላከው ፎቶ በደንብ አይታይም ወይም እርግጠኛ መሆን አልተቻለም። እባክዎ በብርሃን እና በቅርበት እንደገና ፎቶ አንስተው ይላኩ።"
+        if confidence < 78.0 or (top1 - top2) < 20.0:
+            unsure_voice = "የተላከው ፎቶ የሩዝ ቅጠል ላይሆን ይችላል ወይም በደንብ አይታይም። እባክዎ የሩዝ ቅጠሉን ብቻ በብርሃን እና በቅርበት እንደገና ፎቶ አንስተው ይላኩ።"
             bot.reply_to(
                 message,
                 f"❓ *እርግጠኛ መሆን አልተቻለም (Unsure - {confidence:.1f}%)*\n\n{unsure_voice}",
